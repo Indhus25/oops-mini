@@ -1,0 +1,152 @@
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.sql.*;
+import java.util.HashMap;
+
+class Patients {
+    String name;
+    public Patients(String name) {
+        this.name = name;
+    }
+}
+
+class Medicine {
+    String name;
+    double price;
+
+    public Medicine(String name, double price) {
+        this.name = name;
+        this.price = price;
+    }
+}
+
+public class Patient extends JFrame {
+    private JTextField txtName, txtQty;
+    private JComboBox<String> cmbMedicine;
+    private JTextArea billArea;
+
+    private HashMap<String, Medicine> medicines;
+    private Connection conn;
+
+    public Patient() {
+        setTitle("Patient Billing & Pharmacy Management");
+        setSize(500, 500);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setLayout(new FlowLayout());
+
+   
+        medicines = new HashMap<>();
+        medicines.put("Paracetamol", new Medicine("Paracetamol", 10));
+        medicines.put("Amoxicillin", new Medicine("Amoxicillin", 25));
+        medicines.put("Cough Syrup", new Medicine("Cough Syrup", 50));
+        medicines.put("Pain Balm", new Medicine("Pain Balm", 35));
+
+      
+        connectDatabase();
+
+      
+        add(new JLabel("Patient Name:"));
+        txtName = new JTextField(20);
+        add(txtName);
+
+        add(new JLabel("Medicine:"));
+        cmbMedicine = new JComboBox<>(medicines.keySet().toArray(new String[0]));
+        add(cmbMedicine);
+
+        add(new JLabel("Quantity:"));
+        txtQty = new JTextField(5);
+        add(txtQty);
+
+        JButton btnGenerate = new JButton("Generate Bill");
+        add(btnGenerate);
+
+        JButton btnShow = new JButton("Show All Bills");
+        add(btnShow);
+
+        billArea = new JTextArea(15, 40);
+        add(new JScrollPane(billArea));
+
+       
+        btnGenerate.addActionListener(e -> generateBill());
+        btnShow.addActionListener(e -> showAllBills());
+    }
+
+    
+    private void connectDatabase() {
+        try {
+            conn = DriverManager.getConnection(
+                "jdbc:mysql://localhost:3306/pharmacydb", "root", ""); // change password if needed
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, "Database Connection Failed: " + ex.getMessage());
+        }
+    }
+
+    
+    private void generateBill() {
+        String name = txtName.getText().trim();
+        String medName = (String) cmbMedicine.getSelectedItem();
+        String qtyText = txtQty.getText().trim();
+
+        if (name.isEmpty() || qtyText.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Please fill all fields!");
+            return;
+        }
+
+        try {
+            int qty = Integer.parseInt(qtyText);
+            Medicine med = medicines.get(medName);
+            double total = qty * med.price;
+
+    
+            billArea.setText("");
+            billArea.append("----- Pharmacy Bill -----\n");
+            billArea.append("Patient Name: " + name + "\n");
+            billArea.append("Medicine: " + med.name + "\n");
+            billArea.append("Quantity: " + qty + "\n");
+            billArea.append("Unit Price: ₹" + med.price + "\n");
+            billArea.append("Total: ₹" + total + "\n");
+            billArea.append("-------------------------\n");
+
+ 
+            String sql = "INSERT INTO billing (patient_name, medicine, quantity, total_amount) VALUES (?, ?, ?, ?)";
+            PreparedStatement stmt = conn.prepareStatement(sql);
+            stmt.setString(1, name);
+            stmt.setString(2, medName);
+            stmt.setInt(3, qty);
+            stmt.setDouble(4, total);
+            stmt.executeUpdate();
+
+            JOptionPane.showMessageDialog(this, "Bill saved successfully!");
+
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Quantity must be a number!");
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(this, "Error saving bill: " + ex.getMessage());
+        }
+    }
+    private void showAllBills() {
+        billArea.setText("");
+        try {
+            Statement stmt = conn.createStatement();
+            ResultSet rs = stmt.executeQuery("SELECT * FROM billing");
+
+            billArea.append("---- All Bills ----\n");
+            while (rs.next()) {
+                billArea.append("ID: " + rs.getInt("id") + 
+                                " | Name: " + rs.getString("patient_name") + 
+                                " | Medicine: " + rs.getString("medicine") +
+                                " | Qty: " + rs.getInt("quantity") + 
+                                " | Total: ₹" + rs.getDouble("total_amount") + "\n");
+            }
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(this, "Error fetching data: " + ex.getMessage());
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            new Patient().setVisible(true);
+        });
+    }
+}
